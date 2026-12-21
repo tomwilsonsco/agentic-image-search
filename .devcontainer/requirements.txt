@@ -1,0 +1,23 @@
+# Imagery and geospatial
+ceda-sentinel @ git+https://github.com/tomwilsonsco/ceda_sentinel@v0.1.0
+numpy
+scipy
+rasterio
+geopandas
+shapely
+pillow
+# Search database
+duckdb
+# App
+dash
+dash-leaflet
+dash-bootstrap-components
+python-dotenv
+# Agents, tools over MCP, evals and tracing
+pydantic-ai-slim[openrouter,mcp]
+pydantic-evals
+fastmcp
+arize-phoenix
+openinference-instrumentation-pydantic-ai
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-http
