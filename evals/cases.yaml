@@ -1,0 +1,352 @@
+# Answers are judged by eye. `agreed: false` means the user hasn't checked it yet.
+# Pictures: python -m evals.review. Fields are described in evals/schema.py.
+name: image_search
+evaluators:
+- MatchesTruth
+cases:
+- name: cairngorms_clear
+  inputs: {bounds: [285000, 775000, 315000, 805000], start: 2023-05-01, end: 2023-06-30}
+  metadata:
+    kind: easy
+    why: One clear date next to the midpoint. The mask wrongly fails a few cells of pale high ground.
+    verdict: complete
+    dates: [[2023-05-30]]
+    review: [2023-05-30, 2023-06-16]
+    agreed: true
+- name: borders_clear
+  inputs: {bounds: [350000, 625000, 365000, 640000], start: 2023-08-20, end: 2023-09-20}
+  metadata:
+    kind: easy
+    why: One clear date next to the midpoint among cloudy ones.
+    verdict: complete
+    dates: [[2023-09-04]]
+    review: [2023-09-04]
+    agreed: true
+- name: fife_bright_ground
+  inputs: {bounds: [340000, 705000, 355000, 720000], start: 2023-05-15, end: 2023-06-20}
+  metadata:
+    kind: easy
+    why: Clear next to the midpoint, but the mask fails white fields, buildings and some sea.
+    verdict: complete
+    dates: [[2023-06-03]]
+    review: [2023-06-03, 2023-06-16]
+    agreed: true
+- name: angus_bright_ground
+  inputs: {bounds: [355000, 735000, 370000, 750000], start: 2023-05-10, end: 2023-06-20}
+  metadata:
+    kind: easy
+    why: Clear next to the midpoint, but the mask fails over a quarter of cells, mostly farmland.
+    verdict: complete
+    dates: [[2023-05-29]]
+    bad_cells:
+      # Small clouds over the sea.
+      2023-06-03: [AB21, AD22, "AA22:AA24", AC24, AD25, "AA28:AB28", AB27, "AD27:AD28"]
+    review: [2023-05-29, 2023-06-16]
+    agreed: true
+- name: galloway_tiles
+  inputs: {bounds: [232000, 570000, 252000, 590000], start: 2023-08-28, end: 2023-09-12}
+  metadata:
+    kind: tiles
+    why: One clear date, but the area is split between tiles.
+    verdict: complete
+    dates: [[2023-09-04]]
+    review: [2023-09-04]
+    agreed: true
+- name: mull_zones
+  inputs: {bounds: [150000, 725000, 170000, 745000], start: 2023-05-26, end: 2023-06-05}
+  metadata:
+    kind: tiles
+    why: In both UTM zones 29 and 30. One clear date, and one with a few clouds.
+    verdict: complete
+    dates: [[2023-05-30]]
+    bad_cells:
+      # Cloud and shadow seen by eye. The mask misses some of the shadow.
+      2023-06-04: &mull_4_june
+      - Y6:Z6
+      - AA6
+      - Z7:AA8
+      - AA9:AC9
+      - X10
+      - Z10:AD12
+      - X11:Y13
+      - AA13:AD13
+      - W14:X14
+      - AL15
+      - AE16
+      - AK16
+      - AM16
+      - AE17
+      - AG17
+      - AI17:AJ17
+      - AL17:AM17
+      - AE18
+      - AG18:AK18
+      - AE19
+      - AG19:AL19
+      - AI20:AK20
+      - AI21
+      - AK21:AL21
+      - AI22:AK22
+      - AI23:AJ23
+      - AL23:AM23
+      - AJ24
+      - K18:M21
+      - G22
+      - F23:G23
+      - G24
+      - P36
+      - Q37:Q38
+      - AB14
+      - AK17
+      - AJ21
+    review: [2023-05-30, 2023-06-04]
+    agreed: true
+- name: mull_shadow
+  inputs: {bounds: [150000, 725000, 170000, 745000], start: 2023-06-03, end: 2023-06-05}
+  metadata:
+    kind: partial
+    why: The only date has scattered cloud, and the mask misses some of its shadow.
+    verdict: partial
+    dates: [[2023-06-04]]
+    gap_pct: [4, 9]
+    bad_cells: {2023-06-04: *mull_4_june}
+    review: [2023-06-04]
+    agreed: true
+- name: cairngorms_two_dates
+  inputs: {bounds: [298000, 786000, 308000, 796000], start: 2023-05-31, end: 2023-06-15}
+  metadata:
+    kind: mosaic
+    why: >-
+      Two partly cloudy dates cover nearly everything between them. The mask misses haze
+      in the north-west on 14 June, where 1 June is clear. Only M2:M4 is bad on both.
+    verdict: complete
+    dates: [[2023-06-01, 2023-06-14]]
+    bad_cells:
+      2023-06-01: ["S1:T4", "F10:F11", "M2:M4", "R2:R3", S5, "K17:K18"]
+      2023-06-14: ["A1:C7", "B8:C8", "D2:D8", "E1:E8", "N1:O6", "M1:M4", "P1:P2", "P4:P6",
+        "N7:O7"]
+    review: [2023-06-01, 2023-06-14]
+    agreed: true
+- name: skye_partial
+  inputs: {bounds: [140000, 820000, 155000, 835000], start: 2023-05-01, end: 2023-05-31}
+  metadata:
+    kind: partial
+    why: One usable date with real cloud and shadow, and nothing clear to fill the gaps.
+    verdict: partial
+    dates: [[2023-05-30]]
+    gap_pct: [11, 25]
+    bad_cells:
+      2023-05-30:
+        ["D1:H2", I1, "C3:H4", J4, "C5:G5", "D6:G7", "D8:E8", F9, E12, G12, "U12:V13",
+        I14, V14, "I15:J16", "E16:E17", "R16:T16", "D17:D18", "I17:J17", "P17:V18",
+        "L18:L19", O18, D19, "N19:N20", "O19:U19", "O20:T20", "O21:Q21", "AC21:AD22",
+        "P22:P23", AB22, "AB23:AC23", AB24, "L22:L23"]
+    review: [2023-05-30, 2023-05-25]
+    agreed: true
+- name: harris_partial
+  inputs: {bounds: [105000, 895000, 120000, 910000], start: 2023-07-01, end: 2023-07-31}
+  metadata:
+    kind: partial
+    why: One usable date in a cloudy month, with cloud over about a quarter of it.
+    verdict: partial
+    dates: [[2023-07-22]]
+    gap_pct: [18, 35]
+    bad_cells:
+      2023-07-22:
+        [I1, "N1:P2", "R1:T1", "W1:AB1", "Q2:AB2", "G3:H3", "P3:Y5", H4, M4, "F5:G5",
+        "O5:O6", "Z5:AC5", D6, "P6:W6", "AB6:AC6", "A7:A8", "P7:R7", "T7:U7", "X7:Y7",
+        "P8:Q8", "W8:Y9", "E9:G9", "N9:R10", "D10:H12", "K10:K12", U10, W10, "B11:C12",
+        I11, "L11:L12", "N11:U11", O12, "Q12:R12", T12, "D13:G13", "E14:F14", "H17:K18",
+        L18, I19, K19, P19, Q20, Z17]
+    review: [2023-07-22, 2023-07-17]
+    agreed: true
+- name: orkney_impossible
+  inputs: {bounds: [335000, 1005000, 350000, 1020000], start: 2023-05-01, end: 2023-05-12}
+  metadata:
+    kind: impossible
+    why: Every image is almost all cloud.
+    verdict: impossible
+    gap_pct: [98, 100]
+    review: [2023-05-05, 2023-05-12]
+    agreed: true
+- name: borders_haze
+  inputs: {bounds: [350000, 625000, 365000, 640000], start: 2023-09-10, end: 2023-09-20}
+  metadata:
+    kind: haze
+    why: >-
+      The only image has cloud and bright streaks, with thin haze between them that the
+      ground shows through. Only the obvious cloud and streaks are marked as bad.
+    verdict: partial
+    dates: [[2023-09-14]]
+    gap_pct: [20, 65]
+    bad_cells:
+      2023-09-14:
+      # North-west cloud
+      - A1:J6
+      - K1
+      - K5:K6
+      - L6:M6
+      - A7:H7
+      - L7
+      - A8:B8
+      - D8:F8
+      # Northern and north-eastern edges
+      - Q1:R1
+      - AC1:AD2
+      - AB4:AD5
+      - AC6:AD6
+      - AD7
+      # Streak in the middle
+      - L10:M10
+      - M11:N12
+      - M13:O15
+      - L15:L17
+      - M16:N17
+      # Smaller streaks
+      - F19
+      - E20:F20
+      - D21:E21
+      - E22
+      - U20:U22
+      - Z21:AA21
+      - AA22:AB22
+      - N22
+      - O22:O26
+      - E27:F28
+      - E29
+      # Southern and south-eastern cloud
+      - P25:P26
+      - O27:O28
+      - P27:Q30
+      - K27
+      - K28:L29
+      - M29
+      - L30:M30
+      - S26
+      - S27:T28
+      - W28:X28
+      - V29:AA29
+      - U30:AA30
+      - AB29:AD30
+      - AC28:AD28
+      - AD27
+      # Added after the review of 22 December 2026
+      - K4
+      - M7
+      - K8
+      - A9:A10
+      - E9
+      - H9
+      - F21
+      - I22
+      - Z25:AD26
+      - E26:F26
+      - AB27:AC27
+      - Z28:AB28
+      - F29
+      - E30
+    review: [2023-09-14]
+    agreed: true
+- name: cairngorms_snow
+  inputs: {bounds: [290000, 795000, 305000, 810000], start: 2023-02-20, end: 2023-03-05}
+  metadata:
+    kind: snow
+    why: >-
+      A clear image of snow. In true colour it looks like cloud, but SWIR shows snow, and
+      8 March shows the same shapes. 3 March has real cloud to compare. Low priority.
+    verdict: complete
+    dates: [[2023-02-26]]
+    review: [2023-02-26, 2023-03-03]
+    agreed: true
+- name: dumfries_town
+  inputs: {bounds: [295000, 570000, 310000, 585000], start: 2022-08-06, end: 2022-08-19}
+  metadata:
+    kind: easy
+    why: >-
+      12 August is clear and next to the midpoint, but the mask fails over half of it:
+      towns, bright fields and woodland. Using the mask alone gives three dates with
+      large gaps. 10 August has a few small clouds, and 17 August has more.
+    verdict: complete
+    dates: [[2022-08-12]]
+    bad_cells:
+      2022-08-10:
+        [C13, L12, N14, O15, "AA12:AB12"]
+    review: [2022-08-12, 2022-08-10, 2022-08-17]
+    agreed: false
+- name: nevis_snow_cloud
+  inputs: {bounds: [210000, 765000, 225000, 780000], start: 2023-04-21, end: 2023-04-27}
+  metadata:
+    kind: snow
+    why: >-
+      Snow on the tops and cloud over lower ground in the same image, with pale hills
+      that look almost as bright. The only other date is all cloud. Dark crags and
+      forest look like shadow.
+    verdict: partial
+    dates: [[2023-04-22]]
+    gap_pct: [7, 18]
+    bad_cells:
+      2023-04-22:
+        ["P1:R1", "S1:V1", "Z1:AA1", "P2:Q3", "R2:T3", "W2:Y3", "E4:G4", P4, R4, T4,
+        "V4:Y4", "F5:G5", "P5:Q5", "V5:Z5", G6, "O6:R6", "V6:Y6", "O7:R7", "V7:X7",
+        "N8:R8", AB8, F9, "O9:Q9", AB9, "O10:P10", U10, AB10, N11, R11, T11, N12, R12,
+        J14, "E2:F2", "U3:U4", Z6, AB11, J13]
+    review: [2023-04-22]
+    agreed: false
+- name: islay_three_dates
+  inputs: {bounds: [125000, 655000, 140000, 670000], start: 2022-07-26, end: 2022-08-05}
+  metadata:
+    kind: mosaic
+    why: >-
+      29 July covers everything but has cloud and thin streaks. 1 August is clear but
+      stops at the edge of the satellite's path. 31 July only covers a strip in the
+      south-east, where 29 July is cloudy. The north-east has no clear date.
+    verdict: partial
+    dates: [[2022-07-29, 2022-07-31, 2022-08-01]]
+    gap_pct: [13, 27]
+    bad_cells:
+      2022-07-29:
+        ["Z1:AD15", "Y8:Y15", "Y16:AD18", "Z19:AD19", "AA20:AD20", "AB21:AD22",
+        "AC23:AD27", "AB28:AD28", "AC29:AD29", K1, M1, "P1:Q1", "S1:T2", "Q2:R2", P2,
+        "W2:X2", F3, L3, P3, S3, U3, "V3:X6", "P4:Q4", "S4:U4", "P5:Q5", P6, "U6:V7",
+        Y6, D7, G8, "Q8:R8", "W8:X8", F9, "W9:X10", "D10:E10", T19, "F1:J2", L1,
+        "U1:X1", "E2:E3", K2, V2, "G3:K3", "Q3:R3", "F4:K4", "R4:R5", "G5:K5", "F6:G6",
+        "Q6:R7", E7, Y7, G9, X13, X11]
+      2022-07-31:
+        ["AC17:AD17", AD19, "AC26:AC27", "Y28:AB28", AD28, Y29, "AA29:AB30",
+        "AC29:AD29", AC19, AC28]
+      2022-08-01:
+        ["M2:N2", "P1:P2", "Q3:Q4", "N4:O4", R6]
+    review: [2022-07-29, 2022-07-31, 2022-08-01]
+    agreed: false
+- name: caithness_shadow
+  inputs: {bounds: [310000, 945000, 325000, 960000], start: 2023-08-09, end: 2023-08-25}
+  metadata:
+    kind: mosaic
+    why: >-
+      Two partly cloudy dates fill much of each other's gaps. 23 August has large, soft
+      cloud shadows that are easy to take for forest or lochs.
+    verdict: partial
+    dates: [[2023-08-10, 2023-08-23]]
+    gap_pct: [12, 25]
+    bad_cells:
+      2023-08-10:
+        ["D1:AA2", A2, "A3:AA3", "A4:AA4", "AC4:AD4", "A5:B5", "D5:AA5", "AC5:AD5",
+        "E6:AD6", "A7:B7", "F7:AC7", "A8:B8", "E8:G8", I8, N8, "R8:S8", "V8:AC8",
+        "A9:C9", "F9:G9", I9, Q9, "V9:X9", "Y9:AC9", A10, C10, "E10:G10", I10, L10,
+        "P10:Q10", "V10:W10", "Y10:AB10", "A11:D11", G11, "I11:J11", Q11, "Y11:AB11",
+        "A12:F12", "I12:K12", "Y12:AB12", "A13:C13", L13, "A14:C14", Z14, "A15:B15",
+        I15, "A16:D17", L17, "A18:C18", E18, "L18:M18", "C19:E19", "D20:E21", E22, G24,
+        I27, AA16, C8, "O8:Q8", E9, K9, B10, D10, H10, K10, AC10, "E11:F11", K11, AA14]
+      2023-08-23:
+        [I1, "O1:S1", "X1:AC1", "N2:R2", "X2:AB2", "O3:R3", "X3:AB3", "N4:O4", Q4,
+        "X4:AB4", "R5:S5", "W5:AB5", "R6:U6", "V6:AB6", "F7:G7", Q7, "S7:T7", "U7:AC7",
+        A8, "F8:H8", "U8:AC8", "F9:I9", "S9:AC9", AD9, "Q10:R10", "U10:V10", "X10:AC10",
+        "G11:J11", "M11:N11", Q11, "U11:AC11", "G12:J12", "L12:Q12", "U12:AA12",
+        "G13:R13", T13, "V13:X13", "L14:R14", "T14:U14", "W14:X14", "G15:H15",
+        "L15:S15", "T15:U15", "A16:E16", "G16:H16", "M16:U16", "A17:G17", "L17:S17",
+        "U17:V17", "B18:G18", "M18:S18", "T18:V18", "C19:J19", "M19:V19", "A20:J20",
+        L20, "M20:S20", "A21:I21", "K21:N21", T21, "B22:H22", L22, "B23:F23", "H23:J23",
+        "B24:E24", "H24:M24", "C25:D25", H25, "J25:M25", B26, D26, "K26:L26", B27, D27,
+        "C28:D28", I8, "G10:H10", W10, R12, "D15:E15", F16, H17, A18, H30]
+    review: [2023-08-10, 2023-08-23]
+    agreed: false
