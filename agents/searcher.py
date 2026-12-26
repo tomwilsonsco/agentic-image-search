@@ -97,8 +97,9 @@ def build_agent(session, model):
             pick = session.mosaic(answer.dates)
         except ValueError as e:
             raise ModelRetry(str(e)) from e
-        if problems := session.unreviewed(answer.dates, pick):
-            raise ModelRetry(problems)
+        for check in (session.unreviewed, session.nearer_dates):
+            if problems := check(answer.dates, pick):
+                raise ModelRetry(problems)
         return answer
 
     return agent

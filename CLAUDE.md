@@ -44,9 +44,46 @@ the fixes below, so they don't reflect them.
 
 After the fixes below, Luna on the same 13 cases, two runs each (22 and 24 December
 2026): 98% checks passed, 62% all right, 0.5% bad cells, 0% clear lost, 43 s and
-$0.0034 per search. One Fife run chose a date the case doesn't cover (16 June). Every
-other miss is a few bad cells: haze in `borders_haze`, shadow in `mull_shadow`, and
-cells in `cairngorms_two_dates`, `skye_partial` and `harris_partial`.
+$0.0034 per search. One Fife run chose 16 June, which is clear but further from the
+midpoint than 3 June. Every other miss is a few bad cells: haze in `borders_haze`,
+shadow in `mull_shadow`, and cells in `cairngorms_two_dates`, `skye_partial` and
+`harris_partial`. Of the 141 bad cells used, 98 were failed by the mask and cleared by
+Luna, mostly with a clear of a large block or "all", and 39 more were next to such cells.
+They are cloud shadow (north of the cloud, 1-2 cells away), wisps at cloud edges, and
+haze that `check_haze` had flagged. Every one had been viewed closely. Replaying the
+logged judgements with a rule that keeps mask-failed cells failed if they are within 2
+cells of the agent's own bad cells or flagged by `check_haze`, unless named in a block
+of at most 2 x 2, cut bad cells from 0.55% to 0.26% for 0.03% more clear ground lost.
+Extending that to cells the mask passed lost 0.9-3.5% of clear ground. That rule is now
+in `SearchSession` (26 December 2026, setting `cloud_ring_m`, 1 km), along with a check
+that sends back an answer leaving out an unjudged date nearer the midpoint, or one the
+picker shows to be better. A two-run Luna eval with both (26 December 2026, run
+`20261226-150435-10306`) did worse than the replay predicted: 90% checks passed, 58% all
+right, 0.4% bad cells, 0.7% clear lost, one search over the 60 tool-call limit, $0.0042
+and 48 s per search. Fife was right both times. Luna adapted: in Skye it named 66-73
+small blocks, including bad cells; in Mull it stopped clearing the mask's false alarms
+(6.1% clear lost); in `cairngorms_clear` the haze flags on a clear date made it name about
+40 cells, and the other run ran out of tool calls. So, on 26 December 2026, the haze part
+of the rule was dropped, the ring was turned off by default (`cloud_ring_m: 0`; 1000 is
+the value tried) and the agent's instructions no longer mention it. The midpoint check
+stays. The ring is kept as a setting for the pipeline to use.
+
+`docs/agentic-vs-rule-based.md` recommends a fixed pipeline: Python picks the blocks to
+review, a vision model classifies them, and the picker builds the mosaic. The current
+agent stays as a benchmark, and the second agent of step 5 waits. Claude agreed, with
+changes: the pipeline needs the same rules round cloud and haze, it is compared with the
+agent on the existing 17 cases before any held-out cases are made, and the improved
+rules go inside the pipeline rather than being a fourth thing to evaluate. The user
+has approved the rules below.
+
+Plan from 26 December 2026, agreed with the user: build the pipeline first, as the
+reliable core, then put an agent on top of it, so the project still teaches agentic
+work. The agent's job is narrow and about the request, not pixels: either it handles
+only the cases the pipeline can't settle (the two disagree, snow or cloud), or the
+pipeline is one tool (`run_search(area, dates, settings)`) that a conversational agent
+calls, reads and retries, for example by widening the dates. The second is preferred
+and feeds the app in step 7. The current agent stays as the benchmark, and the agent
+and pipeline are compared on the same evals for accuracy, reliability and cost.
 
 Use Luna by default. DeepSeek is right on the cases it finishes, but on 6 of 13 it keeps
 looking until it reaches a limit on calls or tokens, which counts as wrong. Before these
@@ -56,10 +93,11 @@ Times leave out failed searches.
 These scores use the cases as revised on 22 December 2026, after an independent review by
 another model, checked by Claude and the user. Marks changed in eight cases, Skye and
 Harris gained bad cells, and the `borders_haze` range is now 20-65%. `borders_haze` was
-"impossible" until 21 December 2026, which every model failed. The user hasn't yet
-checked a few cells that Claude added: K17 (1 June) and P6 (14 June) in
-`cairngorms_two_dates`, L22:L23 in `skye_partial`, and Q20 and Z17 in `harris_partial`.
-Pictures are in `evals/review/disputes/`.
+"impossible" until 21 December 2026, which every model failed. The user has confirmed
+every cell Claude added: `skye_partial` L22:L23 and `harris_partial` Q20 and Z17 are
+cloud, and in `cairngorms_two_dates` K17 (1 June) is cloud shadow and P6 (14 June) is
+cloud. Pictures are in `evals/review/disputes/`. In `fife_bright_ground`, 16 June is clear
+(bright ground, not cloud), but 3 June is the right answer as it is nearer the midpoint.
 
 Four harder cases were added on 21 December 2026 and aren't agreed yet: `dumfries_town`,
 `nevis_snow_cloud`, `islay_three_dates` and `caithness_shadow`. In one run each, Luna
@@ -96,7 +134,12 @@ for that. Update this section as steps are finished.
 - Fewest dates wins, then closeness to the midpoint of the date range. Dates within
   1% of the uncovered area count as tied. A further date must add at least 1% of the
   area (it was any gap until 21 December 2026). Both are settings. The code applies
-  this to the agent's answer too.
+  this to the agent's answer too, and makes the agent judge a nearer date before
+  leaving it out.
+- Cells the mask fails within `cloud_ring_m` of cloud the agent marks only pass if the
+  agent clears them by name, in blocks of at most 2 x 2. It is off (0) by default for
+  the agent, which worked round it; 1 km is the value tried. `check_haze` flags don't
+  hold cells back: they flag too many clear cells.
 - No fixed limit on area: develop at 50 x 50 km or smaller, but design for all of
   Scotland (process in blocks, don't load everything into memory).
 - No season or snow warnings, and no colour balancing.

@@ -5,11 +5,13 @@ which cells look clear or bad, and which dates to use.
 """
 
 import io
+import math
 import threading
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy.ndimage import binary_dilation
 
 from image_search.grid import describe_cells, parse_block
 from image_search.picker import (
@@ -29,6 +31,15 @@ CLOSE_VIEW_CELLS = 20
 # flags 0-8% of cells on clear dates and most of the known haze, but not all of it. So
 # this is evidence, not proof.
 HAZE_RISE = 20
+# Cells the mask fails within `cloud_ring_m` of cloud the agent marks bad stay failed
+# when the agent clears them, unless it names them in blocks of at most NAMED_CELLS x
+# NAMED_CELLS. Replaying the eval runs of 22 and 24 December 2026 with this (and with
+# check_haze flags held back too) halved the bad cells used, but in a Luna eval on 26
+# December 2026 the agent worked round it, so it is off by default.
+NAMED_CELLS = 2
+# A date nearer the midpoint must be judged before an answer leaves it out, if the mask
+# passes it on at least this share of the cells the answer covers.
+NEARER_SHARE = 0.5
 _MAX_BLOCKS = 40
 
 
@@ -55,6 +66,8 @@ class SearchSession:
         self.bad = {d: np.zeros(shape, dtype=bool) for d in self.by_date}
         self.viewed = {d: np.zeros(shape, dtype=bool) for d in self.by_date}
         self.viewed_close = {d: np.zeros(shape, dtype=bool) for d in self.by_date}
+        # Cells cleared by name, in small blocks.
+        self.named = {d: np.zeros(shape, dtype=bool) for d in self.by_date}
         self.judgements = []
 
     def _check(self, day):
@@ -67,7 +80,22 @@ class SearchSession:
         complete = np.zeros(self.grid.shape, dtype=bool)
         complete[s.window.slices] = s.valid == 100
         checked = s.passes_on(self.grid, self.settings)
-        return (checked | self.clear[day]) & ~self.bad[day] & complete
+        return (checked | self.cleared(day)) & ~self.bad[day] & complete
+
+    def held_back(self, day):
+        """Cells where clearing them in a large block isn't enough."""
+        if not (size := self.ring_cells):
+            return np.zeros(self.grid.shape, dtype=bool)
+        near_cloud = binary_dilation(self.bad[day], np.ones((2 * size + 1,) * 2, bool))
+        return near_cloud & ~self.named[day]
+
+    @property
+    def ring_cells(self):
+        return math.ceil(self.settings.cloud_ring_m / self.grid.cell_size)
+
+    def cleared(self, day):
+        """The agent's clear judgements that count."""
+        return self.clear[day] & ~self.held_back(day)
 
     def date_passes(self, day):
         tiles = [self.passes_on(s) for s in self.by_date[day]]
@@ -247,9 +275,15 @@ class SearchSession:
                 f"{CLOSE_VIEW_CELLS} x {CLOSE_VIEW_CELLS} cells. Not viewed closely: "
                 f"{self._blocks(unseen)}"
             )
+        is_named = np.zeros(self.grid.shape, dtype=bool)
+        for block in clear:
+            window = parse_block(block, self.grid)
+            if max(window.shape) <= NAMED_CELLS:
+                is_named[window.slices] = True
         before = self.date_passes(day)
         self.bad[day] = (self.bad[day] & ~is_reset) | is_bad
         self.clear[day] = ((self.clear[day] & ~is_reset) | is_clear) & ~self.bad[day]
+        self.named[day] = ((self.named[day] & ~is_reset) | is_named) & self.clear[day]
         after = self.date_passes(day)
         self.judgements.append((day, list(clear), list(bad), reason))
         text = (
@@ -261,6 +295,14 @@ class SearchSession:
             text += (
                 f" Still bad from an earlier call: {self._blocks(kept)}. "
                 "Use reset if that was a mistake."
+            )
+        if (held := is_clear & self.clear[day] & self.held_back(day) & ~after).any():
+            text += (
+                f" {held.sum()} cells still fail, as they are within {self.ring_cells} "
+                f"cells of cloud you marked bad: {self._blocks(held)}. Shadow and cloud "
+                "edges are often there. Clear "
+                f"any that really are clear by name, in blocks of at most "
+                f"{NAMED_CELLS} x {NAMED_CELLS}."
             )
         return text
 
@@ -330,6 +372,50 @@ class SearchSession:
         if not problems:
             return ""
         return "Look at these before answering. " + "; ".join(problems)
+
+    def nearer_dates(self, days, pick):
+        """Dates nearer the midpoint that must be judged first, or a better answer.
+
+        Says nothing if `days` is the best answer the rules allow, as far as the
+        judgements so far go.
+        """
+        with self.lock:
+            covered = (~pick.gaps & self.wanted).sum()
+            if not days or not covered:
+                return ""
+
+            def distance(day):
+                return days_from_midpoint(day, self.start, self.end)
+
+            judged = {j[0] for j in self.judgements}
+            furthest = max(map(distance, days))
+            unjudged = [
+                day
+                for day in sorted(set(self.by_date) - set(days) - judged)
+                if distance(day) < furthest
+                and self.date_passes(day).sum() >= NEARER_SHARE * covered
+            ]
+            if unjudged:
+                return (
+                    f"{', '.join(map(str, unjudged))} would be nearer the midpoint, and "
+                    "the mask passes much of it. Judge it first: clear what is clear, "
+                    "and mark cloud, haze and shadow bad."
+                )
+            better = self._suggest()
+            tie = self.settings.tie_pct / 100 * self.wanted.sum()
+            gain = (~better.gaps & self.wanted).sum() - covered
+            extra = len(pick.dates) - len(better.dates)
+            nearer = sum(d.days_from_midpoint for d in better.dates) < sum(
+                d.days_from_midpoint for d in pick.dates
+            )
+            if gain >= -tie and (extra > 0 or (extra == 0 and nearer and gain <= tie)):
+                names = ", ".join(str(d.date) for d in better.dates)
+                return (
+                    f"By the rules, {names} is better: fewer dates or nearer the "
+                    "midpoint, for as much cover. Use it, unless you first mark the "
+                    "cloud in it bad."
+                )
+        return ""
 
     def not_viewed_closely(self, pick):
         """Cells used that were never seen in a close view, for the report."""

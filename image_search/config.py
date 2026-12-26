@@ -42,6 +42,11 @@ class SearchSettings(BaseModel):
     # The least a date must add, as a percentage of the search area. 0 means any cell
     # is worth another date.
     min_gain_pct: float = Field(1.0, ge=0, le=100)
+    # Cloud shadow and the edges of cloud are often this close to cloud. Where the
+    # agent marks cloud, cells within this distance that the mask failed stay failed
+    # unless it clears them by name. 0, the default, turns this off: in the agent eval
+    # of 26 December 2026 it didn't help (see CLAUDE.md). 1000 is the value tried.
+    cloud_ring_m: int = Field(0, ge=0)
 
     @model_validator(mode="after")
     def _sizes_divide(self):

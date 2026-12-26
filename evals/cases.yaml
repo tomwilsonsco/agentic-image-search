@@ -26,7 +26,9 @@ cases:
   inputs: {bounds: [340000, 705000, 355000, 720000], start: 2023-05-15, end: 2023-06-20}
   metadata:
     kind: easy
-    why: Clear next to the midpoint, but the mask fails white fields, buildings and some sea.
+    why: >-
+      Clear next to the midpoint, but the mask fails white fields, buildings and some sea.
+      16 June is also clear (bright ground, not cloud), but further from the midpoint.
     verdict: complete
     dates: [[2023-06-03]]
     review: [2023-06-03, 2023-06-16]

@@ -44,12 +44,15 @@ def flagged(cog, cloud, valid):
 
 @pytest.fixture
 def session(make_image):
-    """16 May has its top half failed by the mask; 20 May passes everywhere."""
+    """16 May has its top half failed by the mask; 20 May passes everywhere.
+
+    20 May is the midpoint. The grid is 4 x 4, so the ring round cloud is off.
+    """
     settings = SearchSettings(cell_size_m=1000)
     grid = Grid(AOI, 1000)
     images = [make_image("a", day=16, edit=flagged), make_image("b", day=20)]
     result = survey(images, grid, settings)
-    return SearchSession(result, grid, settings, date(2023, 5, 1), date(2023, 5, 31))
+    return SearchSession(result, grid, settings, date(2023, 5, 10), date(2023, 5, 30))
 
 
 def scripted(*steps):
@@ -72,8 +75,9 @@ def run(session, model):
 
 def test_judgements_change_the_result(session):
     assert [d.date for d in session.suggest().dates] == [D2]
-    session.view([D1])
+    session.view([D1, D2])
     session.judge(D1, ["all"], [], "clear")
+    session.judge(D2, [], ["A1"], "cloud")
     pick = session.suggest()
     assert [d.date for d in pick.dates] == [D1] and not pick.gaps.any()
 
@@ -161,12 +165,13 @@ def test_agent_sees_pictures_and_its_judgements_decide_the_cells(session):
         ("list_dates", {}),
         ("compare_dates", {"days": ["2023-05-16", "2023-05-20"]}),
         ("judge_cells", {"day": "2023-05-16", "clear": ["all"], "reason": "same"}),
+        ("judge_cells", {"day": "2023-05-20", "bad": ["A1"], "reason": "cloud"}),
         ("answer", {"dates": ["2023-05-16"], "report": "Clear."}),
     )
     pick, report = run(session, model)
     assert [d.date for d in pick.dates] == [D1] and not pick.gaps.any()
     assert report == "Clear."
-    assert session.judgements == [(D1, ["all"], [], "same")]
+    assert session.judgements == [(D1, ["all"], [], "same"), (D2, [], ["A1"], "cloud")]
     assert images_in(seen[2]) == 1
 
 
@@ -394,3 +399,65 @@ def test_an_answer_needs_the_dates_to_be_seen(session, dates):
     assert [d.date for d in pick.dates] == [date.fromisoformat(d) for d in dates]
     # The first view was of the whole area, which is 4 x 4 cells, so close enough.
     assert "were only seen" not in report
+
+
+def test_cells_near_marked_cloud_need_clearing_by_name(make_image):
+    """The mask fails the top half. Clearing it all brings back none of the cells
+    within 200 m (2 cells) of the cloud the agent marked, until they are named."""
+    settings = SearchSettings(cell_size_m=100, cloud_ring_m=200)
+    grid = Grid(AOI, 100)
+    session = SearchSession(
+        survey([make_image("a", day=16, edit=flagged)], grid, settings),
+        grid,
+        settings,
+        D1,
+        D2,
+    )
+    session.viewed[D1][:] = session.viewed_close[D1][:] = True
+    text = session.judge(D1, ["all"], ["A1:J5"], "cloud in the corner")
+    # Rows 6-7 of columns A-L, and columns K-L of rows 1-5.
+    assert "34 cells still fail" in text and "by name" in text
+    assert (~session.date_passes(D1)).sum() == 50 + 34
+    session.judge(D1, ["K1:L2", "A6"], [], "fields, seen close up")
+    assert (~session.date_passes(D1)).sum() == 50 + 34 - 5
+    # Cells that the mask passed are not affected.
+    assert session.date_passes(D1)[20:].all()
+
+
+@pytest.fixture
+def near_and_far(make_image):
+    """4 May is next to the midpoint, but the mask fails its top row of cells, as in
+    Fife. 20 May is far from the midpoint and passes everywhere."""
+
+    def top_row(cog, cloud, valid):
+        cloud[:100] = 1
+
+    settings = SearchSettings(cell_size_m=1000)
+    grid = Grid(AOI, 1000)
+    images = [make_image("a", day=4, edit=top_row), make_image("b", day=20)]
+    result = survey(images, grid, settings)
+    return SearchSession(result, grid, settings, date(2023, 5, 1), date(2023, 5, 9))
+
+
+def test_a_nearer_date_must_be_judged_and_then_used(near_and_far):
+    model, seen = scripted(
+        ("compare_dates", {"days": ["2023-05-04", "2023-05-20"]}),
+        ("answer", {"dates": ["2023-05-20"], "report": "Far."}),
+        ("judge_cells", {"day": "2023-05-04", "clear": ["all"], "reason": "fields"}),
+        ("answer", {"dates": ["2023-05-20"], "report": "Far."}),
+        ("answer", {"dates": ["2023-05-04"], "report": "Near."}),
+    )
+    pick, _ = run(near_and_far, model)
+    assert "2023-05-04 would be nearer the midpoint" in str(seen[2][-1])
+    assert "By the rules, 2023-05-04 is better" in str(seen[4][-1])
+    assert [d.date for d in pick.dates] == [date(2023, 5, 4)]
+
+
+def test_a_nearer_date_with_cloud_can_be_left_out(near_and_far):
+    model, _ = scripted(
+        ("compare_dates", {"days": ["2023-05-04", "2023-05-20"]}),
+        ("judge_cells", {"day": "2023-05-04", "bad": ["A1:D1"], "reason": "cloud"}),
+        ("answer", {"dates": ["2023-05-20"], "report": "Far, but clear."}),
+    )
+    pick, _ = run(near_and_far, model)
+    assert [d.date for d in pick.dates] == [date(2023, 5, 20)]
