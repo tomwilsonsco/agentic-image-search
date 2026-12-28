@@ -6,6 +6,7 @@ rasterio
 geopandas
 shapely
 pillow
+tenacity
 # Search database
 duckdb
 # App
