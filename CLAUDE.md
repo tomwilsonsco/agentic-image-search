@@ -8,6 +8,7 @@ prefer standard frameworks over bespoke code.
 - `docs/inital_description.md`: the original brief.
 - `docs/plan-for-review.md`: the plan, with the user's answers (lines starting `A:`).
   The answers override the suggestions above them.
+- `docs/findings.md`: what was found up to 26 December 2026, and the options from here.
 
 ## Git
 
@@ -27,6 +28,45 @@ Step 4, one agent, is written in `agents/`: `session` (state and judgements), `t
 (FastMCP server for one search), `searcher` (Pydantic AI agent), `spending` (log and
 limit), `tracing` (Phoenix). Score it with `python -m evals.run --model NAME [case ...]`.
 Use `--repeat 3` and summarise runs with `python -m evals.compare RUN ...`.
+
+The pipeline is written in `agents/pipeline.py` (26 December 2026). Score it with `python -m evals.run --model NAME --pipeline`. It
+picks a mosaic as if every unchecked cell that may be clear were clear, asks the model
+about each block (at most 20 x 20 cells) the mosaic uses, applies the answers and picks
+again until nothing it uses is unchecked. So the picker's rules hold with no checks on
+the model. Cells the mask failed count as "may be clear" if the haze check doesn't flag
+them and the date averages at most 50% cloud and shadow by the mask: right dates in the
+eval cases have up to 36%, and most useless ones 54-100%. The 1 km ring is on, and the
+model isn't told of it. Checking only doubtful blocks was tried and dropped: it saved few
+calls and let bad cells through on Islay. With a stand-in reviewer that knows the
+labels, 12 of the 13 agreed cases are all right, in 53 blocks. That is a ceiling, not a
+prediction. Harris misses as the stand-in accepts 17 July, which has no labels.
+
+First real run, Luna, 13 agreed cases, two runs each (26 December 2026, run
+`20261226-194758-37596`): 96% checks passed, 54% all right, 0.5% bad cells, 0.2% clear
+lost, no failed searches, 30 s and $0.0032 per search. Every date was right in every run,
+and repeat runs agree closely. It is steadier and faster than the agent, but not more
+accurate. Of 128 bad cells used, 69 were cleared in blocks of at most 2 x 2: Luna lists
+single cells, so the "by name" exemption lets them past the ring. 53 were passed by the
+mask and not noticed, mostly in `mull_shadow`. `cairngorms_snow` got the wrong verdict
+twice, as Luna marked bad the cells the prompt listed as possible haze, which were snow.
+Replaying the saved answers: a ring of one cell (500 m) with no exemption gives 62% all
+right, 0.36% bad cells and 0.09% clear lost; two cells give 0.29% and 0.36%. Holding back
+cells the mask passed near cloud loses 4% of clear ground, so isn't worth it.
+Luna follows the text more than the pictures: of the mask-passed cells the prompt listed
+as possible haze, it called 73% bad (301 of 412), though only 26 are known to be bad. Of all the
+other mask-passed cells it called only 48 bad, 3 of them known, and used 53 known bad ones.
+
+Then the ring became one cell with no exemption, and the haze list left the prompt. One
+run each (26 December 2026): Luna on the 13 agreed cases (`20261226-200342-41779`) got 88%
+checks passed, 46% all right, 1.0% bad cells, 0% clear lost. That is no better: without
+the haze list it missed the haze on 14 June in `cairngorms_two_dates` (9.5% bad), and it
+took pale fields in Fife for cloud. Sonnet 5.5 on the six cases Luna missed
+(`20261226-200743-42634`) got 2 of 6 all right, 0.3% bad cells, 0.7% clear lost, at $0.07
+per search. It still used 21 bad cells in Mull that the mask passed. So the limit is
+mostly how well these models see shadow and haze in each cell, not the workflow. Total
+spent: $3.51. The user is deciding whether to continue. The project is for learning
+agentic work and AI engineering, not earth observation, so don't tune image accuracy
+further. See `docs/findings.md`.
 
 The first 13 cases, two runs each, 21 December 2026, with the 1% rule and faster reading:
 

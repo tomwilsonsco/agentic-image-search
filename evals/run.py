@@ -1,7 +1,8 @@
-"""Score the greedy picker, or an agent, on the cases.
+"""Score the greedy picker, an agent or the pipeline on the cases.
 
 `python -m evals.run [case ...]` scores the picker and uses no LLM. Adding
-`--model NAME` scores the agent with an OpenRouter model, which costs money.
+`--model NAME` scores the agent with an OpenRouter model, which costs money. Adding
+`--pipeline` too scores the fixed pipeline with that model instead.
 """
 
 import argparse
@@ -17,7 +18,8 @@ from datetime import datetime
 import numpy as np
 from dotenv import load_dotenv
 
-from agents.searcher import openrouter, search
+from agents import pipeline, searcher
+from agents.searcher import openrouter
 from agents.session import SearchSession
 from agents.spending import LOG, read_log, total
 from agents.tracing import start_tracing
@@ -51,7 +53,8 @@ def greedy(inputs):
     return to_output(pick, inputs.grid, len(result.failed))
 
 
-def agent_task(model_name, cases, run):
+def agent_task(model_name, cases, run, approach=searcher):
+    """`approach` is the module whose `search` to score."""
     names = {case.inputs.model_dump_json(): case.name for case in cases}
 
     async def agent(inputs):
@@ -59,6 +62,7 @@ def agent_task(model_name, cases, run):
         # The same name is in the spending log, to link a trace with its cost.
         name = f"{case} #{uuid.uuid4().hex[:4]}"
         record = {"case": case, "name": name, "model": model_name}
+        record["approach"] = approach.__name__.rpartition(".")[-1]
         try:
             output, seconds = await one_search(inputs, name, record | {"run": run})
         except Exception as e:
@@ -81,7 +85,7 @@ def agent_task(model_name, cases, run):
         # The first measurement of an area is left out, as it is cached after that.
         # Reading images for the previews is included.
         started = time.monotonic()
-        pick, report = await search(
+        pick, report = await approach.search(
             session, openrouter(model_name, name), name, details
         )
         seconds = round(time.monotonic() - started, 1)
@@ -107,8 +111,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cases", nargs="*")
     parser.add_argument("--model", help="OpenRouter model for the agent")
+    parser.add_argument(
+        "--pipeline", action="store_true", help="Score the pipeline, not the agent"
+    )
     parser.add_argument("--repeat", type=int, default=1, help="Times to run each case")
     args = parser.parse_args()
+    if args.pipeline and not args.model:
+        parser.error("--pipeline needs --model")
     logging.basicConfig(level=logging.ERROR)
     logger.setLevel(logging.INFO)
     dataset = load_cases(args.cases)
@@ -121,7 +130,8 @@ def main():
         # The process ID keeps runs started together apart.
         run = f"{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}"
         print(f"Run {run}, saved in {RUNS / 'evals'}")
-        task = agent_task(args.model, dataset.cases, run)
+        approach = pipeline if args.pipeline else searcher
+        task = agent_task(args.model, dataset.cases, run, approach)
     # Two cases of two images each stays within CEDA's request limit.
     report = dataset.evaluate_sync(
         task, max_concurrency=2, progress=False, repeat=args.repeat

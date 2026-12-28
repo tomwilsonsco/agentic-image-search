@@ -37,6 +37,8 @@ HAZE_RISE = 20
 # check_haze flags held back too) halved the bad cells used, but in a Luna eval on 26
 # December 2026 the agent worked round it, so it is off by default.
 NAMED_CELLS = 2
+# A cell with more than this percentage of snow counts as snowy.
+SNOW_PCT = 10
 # A date nearer the midpoint must be judged before an answer leaves it out, if the mask
 # passes it on at least this share of the cells the answer covers.
 NEARER_SHARE = 0.5
@@ -68,6 +70,8 @@ class SearchSession:
         self.viewed_close = {d: np.zeros(shape, dtype=bool) for d in self.by_date}
         # Cells cleared by name, in small blocks.
         self.named = {d: np.zeros(shape, dtype=bool) for d in self.by_date}
+        # Whether clearing by name gets a cell past the ring round cloud.
+        self.naming_counts = True
         self.judgements = []
 
     def _check(self, day):
@@ -215,9 +219,68 @@ class SearchSession:
         here = np.full(self.grid.shape, np.nan)
         for s in self.by_date[day]:
             blue = self._dark_blue(s)
-            blue[s.window.slices][s.snow > 10] = np.nan
+            blue[s.window.slices][s.snow > SNOW_PCT] = np.nan
             here = np.fmin(here, blue)
         return np.where(np.isfinite(lowest), here - lowest, np.nan)
+
+    def cloudiness(self, day):
+        """Cells wholly imaged, and the mean % of cloud and shadow there by the mask."""
+        self._check(day)
+        imaged = np.zeros(self.grid.shape, dtype=bool)
+        cloud = np.zeros(self.grid.shape)
+        for s in self.by_date[day]:
+            full = s.valid == 100
+            imaged[s.window.slices] |= full
+            part = cloud[s.window.slices]
+            part[full] = (s.cloud + s.shadow)[full]
+        imaged &= self.wanted
+        return imaged, float(cloud[imaged].mean()) if imaged.any() else 100.0
+
+    def snow_pct(self, day):
+        out = np.zeros(self.grid.shape)
+        for s in self.by_date[day]:
+            part = out[s.window.slices]
+            np.maximum(part, np.where(s.valid == 100, s.snow, 0), out=part)
+        return out
+
+    def view_clearest(self, day, window, max_px=900):
+        """The clearest other date for these cells and its picture, or None.
+
+        It can be from outside the dates of the search, as it is only to compare with.
+        Cells under snow don't count as clear, as snow hides the ground.
+        """
+        passes, blue = {}, {}
+        for s in [*self.stats, *self.references]:
+            other = s.image.date
+            if other == day:
+                continue
+            ok = s.passes_on(self.grid, self.settings)
+            ok[s.window.slices] &= s.snow <= SNOW_PCT
+            ok = ok[window.slices]
+            passes[other] = passes.get(other, False) | ok
+            dark = np.where(ok, self._dark_blue(s)[window.slices], np.nan)
+            blue[other] = np.fmin(blue.get(other, np.nan), dark)
+        shares = {d: p.mean() for d, p in passes.items() if p.any()}
+        if not shares:
+            return None
+        # Of those about as clear as the best, the one with the least haze.
+        best = max(shares.values())
+        near = [d for d, share in shares.items() if share >= best - 0.1]
+        other = min(near, key=lambda d: (float(np.nanmedian(blue[d])), d))
+        picture = render(
+            [
+                s.image.cog
+                for s in [*self.stats, *self.references]
+                if s.image.date == other
+            ],
+            self.grid,
+            window,
+            max_px=max_px,
+            reader=self.reader,
+        )
+        buffer = io.BytesIO()
+        picture.save(buffer, format="JPEG", quality=88)
+        return other, buffer.getvalue()
 
     def check_haze(self, day):
         with self.lock:
@@ -278,7 +341,7 @@ class SearchSession:
         is_named = np.zeros(self.grid.shape, dtype=bool)
         for block in clear:
             window = parse_block(block, self.grid)
-            if max(window.shape) <= NAMED_CELLS:
+            if self.naming_counts and max(window.shape) <= NAMED_CELLS:
                 is_named[window.slices] = True
         before = self.date_passes(day)
         self.bad[day] = (self.bad[day] & ~is_reset) | is_bad

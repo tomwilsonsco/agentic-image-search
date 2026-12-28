@@ -147,6 +147,13 @@ def cell_name(row, col):
     return f"{letters}{row + 1}"
 
 
+def block_name(window):
+    """The name of a `CellWindow`, such as "A1:C4", as `parse_block` takes it."""
+    first = cell_name(window.row_start, window.col_start)
+    last = cell_name(window.row_stop - 1, window.col_stop - 1)
+    return first if first == last else f"{first}:{last}"
+
+
 def parse_cell(name):
     """(row, col) of a name from `cell_name`."""
     name = name.strip().upper()
